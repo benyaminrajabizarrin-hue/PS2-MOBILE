@@ -82,6 +82,11 @@ jobs:
           strings.write_text(text)
           PY
 
+      - name: Add Persian localization
+        run: |
+          mkdir -p upstream/app/src/main/res/values-fa
+          cp localization/values-fa/strings.xml upstream/app/src/main/res/values-fa/strings.xml
+
       - name: Build debug APK
         working-directory: upstream
         run: ./gradlew --no-daemon :app:assembleDebug
