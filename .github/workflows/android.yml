@@ -1,0 +1,95 @@
+name: Build PS2 MOBILE APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Checkout emulator source and submodules
+        uses: actions/checkout@v4
+        with:
+          repository: kiraponz/Ametrine
+          ref: main
+          path: upstream
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build dependencies
+        run: |
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-37" \
+            "build-tools;37.0.0" \
+            "ndk;29.0.14206865" \
+            "cmake;3.31.6"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Prepare ARMSX2 native core
+        working-directory: upstream
+        run: bash scripts/setup-armsx2.sh
+
+      - name: Apply PS2 MOBILE branding
+        working-directory: upstream
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          gradle = Path("app/build.gradle.kts")
+          text = gradle.read_text()
+          text = text.replace(
+              'applicationId = "com.kira3.ametrine"',
+              'applicationId = "com.benyamin.ps2mobile"'
+          )
+          gradle.write_text(text)
+
+          strings = Path("app/src/main/res/values/strings.xml")
+          text = strings.read_text()
+          text = text.replace(
+              '<string name="app_name">Ametrine</string>',
+              '<string name="app_name">PS2 MOBILE</string>'
+          )
+          text = text.replace(
+              'https://github.com/kiraponz/Ametrine',
+              'https://github.com/benyaminrajabizarrin-hue/PS2-MOBILE'
+          )
+          text = text.replace(
+              'Ametrine does not include any BIOS or games.',
+              'PS2 MOBILE does not include any BIOS or games.'
+          )
+          strings.write_text(text)
+          PY
+
+      - name: Build debug APK
+        working-directory: upstream
+        run: ./gradlew --no-daemon :app:assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS2-MOBILE-debug-apk
+          path: upstream/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
